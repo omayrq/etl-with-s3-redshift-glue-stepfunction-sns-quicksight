@@ -1,0 +1,73 @@
+{
+  "Comment": "ETL Pipeline - Execute SQL on Redshift Serverless using AWS Glue",
+  "StartAt": "ReadFilterJob",
+  "States": {
+    "ReadFilterJob": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "myglue",
+        "Arguments": {
+          "--JOB_NAME": "myglue",
+          "--secret_arn": "arn:aws:secretsmanager:us-east-1:528582359305:secret:devsecret-jpyQCH",
+          "--db": "dev",
+          "--bucket": "etl-scripts-bucket-mua",
+          "--file": "sql/etl.sql",
+          "--workgroup": "default-workgroup",
+          "--job-bookmark-option": "job-bookmark-disable"
+        }
+      },
+      "ResultPath": "$.ReadFilterJobResult",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "WaitBetweenJobs"
+    },
+    "WaitBetweenJobs": {
+      "Type": "Wait",
+      "Seconds": 15,
+      "Next": "ReportJob"
+    },
+    "ReportJob": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "myglue",
+        "Arguments": {
+          "--JOB_NAME": "myglue",
+          "--secret_arn": "arn:aws:secretsmanager:us-east-1:528582359305:secret:devsecret-jpyQCH",
+          "--db": "dev",
+          "--bucket": "etl-scripts-bucket-mua",
+          "--file": "output/topreviews.sql",
+          "--workgroup": "default-workgroup",
+          "--job-bookmark-option": "job-bookmark-disable"
+        }
+      },
+      "ResultPath": "$.ReportJobResult",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "NotifyFailure"
+        }
+      ],
+      "End": true
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:528582359305:alarm-topic",
+        "Subject": "ETL Step Function Failed",
+        "Message.$": "States.Format('Execution: {}\nState failed\nCheck CloudWatch /aws-glue/python-jobs', $$.Execution.Id)"
+      },
+      "End": true
+    }
+  }
+}
